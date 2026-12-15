@@ -15,7 +15,7 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.1",
     "terser": "^5.16.1",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vitest": "^5.0.0"
   }
 }
