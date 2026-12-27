@@ -5,14 +5,17 @@
         <div class="d-flex align-items-center">
           <div class="">Result</div>
           <div class="ms-auto m-n1">
-            <button class="btn btn-sm btn-outline-light" v-on:click="copy" :disabled="coppyButtonDisabled">
+            <button class="btn btn-sm btn-outline-light" v-on:click="copy" :disabled="copyButtonDisabled">
               {{ copyButtonText }}
             </button>
           </div>
         </div>
       </div>
       <div class="card-body">
-        <div class="monospace">{{ commandText }}</div>
+        <div v-if="copyFailed" role="alert" class="alert alert-warning">
+          Clipboard unavailable. Select the command below and copy it manually.
+        </div>
+        <div class="monospace text-break user-select-all">{{ commandText }}</div>
       </div>
     </div>
   </div>
@@ -39,23 +42,32 @@ export default {
   },
   setup(props) {
     const copyButtonText = ref('Copy');
-    const coppyButtonDisabled = ref(false);
+    const copyButtonDisabled = ref(false);
 
     const commandText = computed(() => new FFmpegCommand(props.url, props.headers, props.filename).toString());
 
+    const copyFailed = ref(false);
     const copy = async () => {
-      await navigator.clipboard.writeText(commandText.value);
+      copyFailed.value = false;
+      copyButtonDisabled.value = true;
+      try {
+        await navigator.clipboard.writeText(commandText.value);
+      } catch {
+        copyFailed.value = true;
+        copyButtonDisabled.value = false;
+        return;
+      }
       copyButtonText.value = '✓ Copied';
-      coppyButtonDisabled.value = true;
       setTimeout(() => {
         copyButtonText.value = 'Copy';
-        coppyButtonDisabled.value = false;
+        copyButtonDisabled.value = false;
       }, 500);
     };
 
     return {
+      copyFailed,
       copyButtonText,
-      coppyButtonDisabled,
+      copyButtonDisabled,
       copy,
       commandText
     };

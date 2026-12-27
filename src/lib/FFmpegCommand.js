@@ -8,7 +8,7 @@ export default class FFmpegCommand {
   toString() {
     const parts = ['ffmpeg']
     if (this.headers.length > 0) {
-      parts.push('-headers', this.headers.map((header) => this.quote(header)).join(`$'\\r\\n'`))
+      parts.push('-headers', this.headers.map((header) => this.quote(header) + `$'\\r\\n'`).join(''))
     }
     parts.push('-i', this.quote(this.url), '-c', 'copy', this.quote(this.filename))
     return parts.join(' ')

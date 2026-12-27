@@ -27,67 +27,72 @@ export default class CurlCommand {
     this.command = curlCommand
     this.url = ''
     this.headers = []
+    this.errors = []
+    this.warnings = []
     this.parseCommand()
+    if (this.errors.length) {
+      this.url = ''
+      this.headers = []
+    }
   }
 
   parseCommand() {
-    const tokens = this.tokenize(this.command)
+    const tokens = this.tokenize(this.command.replace(/\r\n/g, '\n'))
+    if (this.errors.length) return
+
     const optionHeaders = new Map()
-    for (let i = 0; i < tokens.length; i++) {
+    for (let i = tokens[0] === 'curl' ? 1 : 0; i < tokens.length; i++) {
       const token = tokens[i]
-      if (i === 0 && token === 'curl') {
-        continue
+      if (token === '--next' || token === '-:' || token === 'curl') {
+        return this.errors.push('Convert one request at a time.')
       }
-      if (token === '-H' || token === '--header') {
-        i++
-        if (i < tokens.length) {
-          this.headers.push(tokens[i])
+
+      const match = token.match(/^(--[a-z-]+)=(.*)$/s) || token.match(/^(-[HAbe])(.+)$/s)
+      const option = match ? match[1] : token
+      const isHeader = option === '-H' || option === '--header'
+      if (isHeader || HEADER_OPTIONS.has(option) || OPTIONS_WITH_VALUE.has(option) || option === '--url') {
+        const value = match ? match[2] : tokens[++i]
+        if (value === undefined) {
+          return this.errors.push(`Missing value for ${option}.`)
         }
-        continue
-      }
-      if (token.startsWith('--header=')) {
-        this.headers.push(token.slice('--header='.length))
-        continue
-      }
-      if (token.startsWith('-H') && token.length > 2) {
-        this.headers.push(token.slice(2))
-        continue
-      }
-      if (HEADER_OPTIONS.has(token)) {
-        i++
-        if (i < tokens.length) {
-          this.stackHeaderOption(optionHeaders, HEADER_OPTIONS.get(token), tokens[i])
+        if (isHeader) {
+          if (!/^[^:\s]+:/.test(value) || /[\r\n]/.test(value)) {
+            return this.errors.push('Use a single header in the form "Name: value" for each -H.')
+          }
+          this.headers.push(value)
+        } else if (HEADER_OPTIONS.has(option)) {
+          if (/[\r\n]/.test(value)) {
+            return this.errors.push('Header values cannot contain line breaks.')
+          }
+          this.stackHeaderOption(optionHeaders, HEADER_OPTIONS.get(option), value)
+        } else if (option === '--url') {
+          this.addUrl(value)
+        } else if (!(['-X', '--request'].includes(option) && value === 'GET')) {
+          this.warnings.push(`Ignored ${option}. Only the URL and headers are converted.`)
         }
-        continue
+      } else if (token.startsWith('-')) {
+        this.warnings.push('An unsupported curl option was ignored.')
+      } else {
+        this.addUrl(token)
       }
-      const longOption = token.match(/^(--[a-z-]+)=([\s\S]*)$/)
-      if (longOption && HEADER_OPTIONS.has(longOption[1])) {
-        this.stackHeaderOption(optionHeaders, HEADER_OPTIONS.get(longOption[1]), longOption[2])
-        continue
-      }
-      if (token === '--url') {
-        i++
-        if (i < tokens.length) {
-          this.url = tokens[i]
-        }
-        continue
-      }
-      if (OPTIONS_WITH_VALUE.has(token)) {
-        i++
-        continue
-      }
-      if (token.startsWith('-')) {
-        continue
-      }
-      if (!this.url && /^https?:\/\//.test(token)) {
-        this.url = token
-      }
+      if (this.errors.length) return
     }
+    if (!this.url) return this.errors.push('Enter a curl command with an HTTP or HTTPS URL.')
     for (const [name, value] of optionHeaders) {
       if (this.headers.some((header) => header.toLowerCase().startsWith(`${name.toLowerCase()}:`))) {
         continue
       }
       this.headers.push(`${name}: ${value}`)
+    }
+  }
+
+  addUrl(value) {
+    if (this.url) {
+      this.errors.push('Expected one URL. Check for extra arguments or multiple requests.')
+    } else if (!/^https?:\/\/[^\s/?#]/i.test(value) || /\s/.test(value) || !URL.canParse(value)) {
+      this.errors.push('Expected a valid HTTP or HTTPS URL. Check the URL and curl options.')
+    } else {
+      this.url = value
     }
   }
 
@@ -98,6 +103,7 @@ export default class CurlCommand {
   stackHeaderOption(optionHeaders, name, value) {
     if (name === 'Cookie') {
       if (!value.includes('=')) {
+        this.warnings.push('Cookie files cannot be read. Use -b with name=value.')
         return
       }
       const existing = optionHeaders.get(name)
@@ -149,7 +155,11 @@ export default class CurlCommand {
       }
       if (char === `\\`) {
         i++
-        if (i < command.length && command[i] !== '\n') {
+        if (i === command.length) {
+          this.errors.push('Incomplete escape at the end of the command.')
+          return []
+        }
+        if (command[i] !== '\n') {
           current += command[i]
           inToken = true
         }
@@ -169,6 +179,7 @@ export default class CurlCommand {
     if (inToken) {
       tokens.push(current)
     }
+    if (quote) this.errors.push('Close the unmatched quote in the curl command.')
     return tokens
   }
 }

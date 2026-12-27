@@ -153,3 +153,35 @@ describe('CurlCommand', () => {
     expect(command.headers).toEqual([`X-Test: it's ok`]);
   });
 });
+
+describe('Conversion diagnostics', () => {
+  it('preserves signed URLs and attached header options', () => {
+    const command = new CurlCommand("curl --url='https://example.com/?a=b&c=d' -A'Example Browser' -b'id=1'");
+    expect(command.url).toBe('https://example.com/?a=b&c=d');
+    expect(command.headers).toEqual(['User-Agent: Example Browser', 'Cookie: id=1']);
+    expect(command.warnings).toEqual([]);
+  });
+
+  it.each([
+    '',
+    'curl --url=file:///tmp/example',
+    'curl https://example.com -H',
+    "curl https://example.com -H 'X: incomplete",
+    'curl https://example.com --next https://other.example -b id=1',
+    'curl https://example.com --url=https://other.example',
+    "curl https://example.com -H 'X: one\nY: two'",
+    'curl https://example.com ' + String.fromCharCode(92),
+  ])('rejects incomplete or ambiguous input %s', (input) => {
+    const command = new CurlCommand(input);
+    expect(command.errors.length).toBeGreaterThan(0);
+    expect(command.url).toBe('');
+    expect(command.headers).toEqual([]);
+  });
+
+  it('warns without exposing ignored data', () => {
+    const command = new CurlCommand('curl --data-raw secret https://example.com -b cookies.txt');
+    expect(command.url).toBe('https://example.com');
+    expect(command.warnings).toHaveLength(2);
+    expect(command.warnings.join(' ')).not.toContain('secret');
+  });
+});
