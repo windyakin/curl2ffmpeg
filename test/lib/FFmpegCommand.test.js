@@ -10,7 +10,7 @@ describe('FFmpegCommand', () => {
   it('should build a command with a single header', () => {
     const command = new FFmpegCommand('https://example.com/a.m3u8', ['Referer: https://example.com/'], 'movie.mp4');
     expect(command.toString()).toBe(
-      `ffmpeg -headers 'Referer: https://example.com/' -i 'https://example.com/a.m3u8' -c copy 'movie.mp4'`
+      `ffmpeg -headers 'Referer: https://example.com/'$'\\r\\n' -i 'https://example.com/a.m3u8' -c copy 'movie.mp4'`
     );
   });
 
@@ -21,14 +21,14 @@ describe('FFmpegCommand', () => {
       'movie.mp4'
     );
     expect(command.toString()).toBe(
-      `ffmpeg -headers 'User-Agent: Mozilla/5.0'$'\\r\\n''Referer: https://example.com/' -i 'https://example.com/a.m3u8' -c copy 'movie.mp4'`
+      `ffmpeg -headers 'User-Agent: Mozilla/5.0'$'\\r\\n''Referer: https://example.com/'$'\\r\\n' -i 'https://example.com/a.m3u8' -c copy 'movie.mp4'`
     );
   });
 
   it('should escape single quotes in values', () => {
     const command = new FFmpegCommand('https://example.com/a.m3u8', [`Cookie: name='value'`], `it's.mp4`);
     expect(command.toString()).toBe(
-      `ffmpeg -headers 'Cookie: name='\\''value'\\''' -i 'https://example.com/a.m3u8' -c copy 'it'\\''s.mp4'`
+      `ffmpeg -headers 'Cookie: name='\\''value'\\'''$'\\r\\n' -i 'https://example.com/a.m3u8' -c copy 'it'\\''s.mp4'`
     );
   });
 });

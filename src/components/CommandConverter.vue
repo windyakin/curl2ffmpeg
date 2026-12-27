@@ -2,15 +2,15 @@
   <div>
     <div class="card my-4">
       <div class="card-body">
-        <form acton="#" @submit.prevent="submit">
+        <form @submit.prevent="submit">
           <div class="mb-3">
             <label for="command" class="form-label">cURL command</label>
-            <textarea v-model="command" id="command" class="form-control monospace" rows="10" />
+            <textarea v-model="command" @input="result = null" id="command" class="form-control monospace" rows="10" />
           </div>
           <div class="mb-3">
             <label for="filename" class="form-label">Output file name</label>
             <div class="input-group">
-              <input v-model="filename" id="filename" type="text" class="form-control" />
+              <input v-model="filename" required id="filename" type="text" class="form-control" />
               <button type="button" class="btn btn-outline-secondary d-flex align-items-center" title="Random" aria-label="Random" @click="randomize">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                   <rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="none" stroke="currentColor" />
@@ -24,9 +24,18 @@
       </div>
     </div>
 
-    <div v-if="url">
-      <FFMpegCommand :url="url" :headers="headers" :filename="filename" />
-    </div>
+    <template v-if="result">
+      <div v-if="result.errors.length" class="alert alert-danger" role="alert">
+        {{ result.errors.join(' ') }}
+      </div>
+      <template v-else>
+        <div v-if="result.warnings.length" class="alert alert-warning" role="status">
+          <div v-for="warning in new Set(result.warnings)" :key="warning">{{ warning }}</div>
+        </div>
+        <FFMpegCommand v-if="filename.trim()" :url="result.url" :headers="result.headers" :filename="filename" />
+        <div v-else class="alert alert-danger" role="alert">Enter an output file name.</div>
+      </template>
+    </template>
   </div>
 </template>
 
@@ -53,8 +62,7 @@ export default {
   },
   setup() {
     const command = ref('');
-    const url = ref('');
-    const headers = ref([]);
+    const result = ref(null);
     const filename = ref('movie.mp4');
     const dice = ref(5);
 
@@ -66,20 +74,12 @@ export default {
     };
 
     const submit = () => {
-      url.value = '';
-      headers.value = '';
-      if (!command.value) {
-        return;
-      }
-      const curlCommand = new CurlCommand(command.value.trim());
-      url.value = curlCommand.url;
-      headers.value = curlCommand.headers;
+      result.value = new CurlCommand(command.value);
     };
 
     return {
       command,
-      url,
-      headers,
+      result,
       filename,
       dice,
       DICE_PIPS,
